@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+
+restaurant_business.json
+restaurant_reviews_1gb.json
