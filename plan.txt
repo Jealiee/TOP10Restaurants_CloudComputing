@@ -1,0 +1,16 @@
+!!!!!!!!! USE THIS FILE FOR HADOOP / SPARK PIPELINE COORDINATION !!!!!!!!!!!!!!
+
+! Goal
+
+Compute:
+
+    -average rating per restaurant
+    -top 10 restaurants
+
+using Yelp business.json and review.json.
+
+HADOOP AND SPARK MUST GIVE SAME FINAL OUTPUT, SAME INPUT DATA AND SAME PROCESSING LOGIC
+
+    1. data joining -> reviews and buisnesses json, key business_id, output business_id, name, stars
+    2. aggregation of ratings per business -> output business_id, name, avg_rating, num_reviews
+    3. ranking to extract the top 10 restaurants.
