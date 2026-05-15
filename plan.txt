@@ -1,5 +1,9 @@
 !!!!!!!!! USE THIS FILE FOR HADOOP / SPARK PIPELINE COORDINATION !!!!!!!!!!!!!!
 
+https://adoptium.net/temurin/releases/?version=17&utm_source=chatgpt.com
+Java I (Julia) installed to run pyspark locally. If u want to test it on windows,
+you might need to add a few lines so it does not crash, i kept the VM ready version.
+
 ! Goal
 
 Compute:
@@ -13,4 +17,4 @@ HADOOP AND SPARK MUST GIVE SAME FINAL OUTPUT, SAME INPUT DATA AND SAME PROCESSIN
 
     1. data joining -> reviews and buisnesses json, key business_id, output business_id, name, stars
     2. aggregation of ratings per business -> output business_id, name, avg_rating, num_reviews
-    3. ranking to extract the top 10 restaurants.
+    3. ranking to extract the top 10 restaurants. -> do not save, just show
