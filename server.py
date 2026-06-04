@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import subprocess
 import time
 import uuid
@@ -7,23 +7,27 @@ import psutil
 app = Flask(__name__)
 jobs = {}
 
-HADOOP_CMD = [
-    "hadoop", "jar", "yelp-pipeline.jar",
-    "it.unipi.cloud.yelp.YelpRestaurantPipeline",
-    "/user/hadoop/yelp/input/restaurant_business.json",
-    "/user/hadoop/yelp/input/restaurant_reviews_1gb.json",
-    "/user/hadoop/yelp/temp_output",
-    "/user/hadoop/yelp/final_output",
-    "10", "10", "2"
-]
+def build_hadoop_cmd(review_file, top_n, min_reviews, reducers):
+    return [
+        "hadoop", "jar", "yelp-pipeline.jar",
+        "it.unipi.cloud.yelp.YelpRestaurantPipeline",
+        "/user/hadoop/yelp/input/restaurant_business.json",
+        f"/user/hadoop/yelp/input/{review_file}",
+        "/user/hadoop/yelp/temp_output",
+        "/user/hadoop/yelp/final_output",
+        str(top_n),
+        str(min_reviews),
+        str(reducers)
+    ]
 
-SPARK_CMD = [
-    "bash", "-lc",
-    "spark-submit spark.py"
-]
+def build_spark_cmd(review_file, top_n, min_reviews):
+    return [
+        "bash", "-lc",
+        f"REVIEW_FILE={review_file} TOP_N={top_n} MIN_REVIEWS={min_reviews} spark-submit spark.py"
+    ]
 
 
-def run_job(job_id, framework):
+def run_job(job_id, framework, review_file, top_n, min_reviews, reducers):
     start = time.time()
     jobs[job_id]["status"] = "running"
 
@@ -33,9 +37,9 @@ def run_job(job_id, framework):
                 "hdfs dfs -rm -r -f /user/hadoop/yelp/temp_output /user/hadoop/yelp/final_output",
                 shell=True
             )
-            cmd = HADOOP_CMD
+            cmd = build_hadoop_cmd(review_file, top_n, min_reviews, reducers)
         else:
-            cmd = SPARK_CMD
+            cmd = build_spark_cmd(review_file, top_n, min_reviews)
 
         log_file = f"/tmp/{framework}_{job_id}.log"
 
@@ -118,6 +122,10 @@ def start_job(framework):
         return jsonify({"error": "framework must be spark or hadoop"}), 400
 
     job_id = str(uuid.uuid4())[:8]
+    review_file = request.args.get("review_file", "restaurant_reviews_1gb.json")
+    top_n = int(request.args.get("top_n", 10))
+    min_reviews = int(request.args.get("min_reviews", 10))
+    reducers = int(request.args.get("reducers", 2))
 
     jobs[job_id] = {
         "job_id": job_id,
@@ -127,14 +135,22 @@ def start_job(framework):
         "stdout": "",
         "stderr": "",
         "max_memory_mb": None,
-        "avg_cpu_percent": None
+        "avg_cpu_percent": None,
+        "review_file": review_file,
+        "top_n": top_n,
+        "min_reviews": min_reviews,
+        "reducers": reducers,
     }
 
-    run_job(job_id, framework)
+    run_job(job_id, framework, review_file, top_n, min_reviews, reducers)
 
     return jsonify({
         "job_id": job_id,
-        "status": jobs[job_id]["status"]
+        "status": jobs[job_id]["status"],
+        "review_file": review_file,
+        "top_n": top_n,
+        "min_reviews": min_reviews,
+        "reducers": reducers
     })
 
 
@@ -157,12 +173,15 @@ def job_results(job_id):
         for line in job["stdout"].splitlines():
             if line.startswith("|") and "business_id" not in line and "+---" not in line:
                 cols = [c.strip() for c in line.strip("|").split("|")]
-                if len(cols) >= 4:
-                    top10.append({
-                        "business_id": cols[0],
-                        "name": cols[1],
-                        "avg_rating": float(cols[2]),
-                        "num_reviews": int(cols[3])
+                if len(cols) >= 6:
+                   top10.append({
+                       "rank": len(top10) + 1,
+                       "business_id": cols[0],
+                       "name": cols[1],
+                       "city": cols[2],
+                       "state": cols[3],
+                       "avg_rating": float(cols[4]),
+                       "num_reviews": int(cols[5])
                     })
 
     return jsonify({
