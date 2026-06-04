@@ -1,17 +1,102 @@
-The goal of our project was to build a distributed restaurant analytics pipeline using the Hadoop ecosystem and Cloud Computing concepts. Instead of processing a large dataset on a single machine, we used a Hadoop cluster consisting of three virtual machines: one NameNode and two DataNodes. This allowed us to distribute both data storage and computation across multiple nodes, which is one of the fundamental principles of cloud-based big data processing.
+Yelp Restaurant Analytics Platform
+Project description
 
-The project used two large JSON datasets: one containing restaurant information (restaurant_business.json) and one containing restaurant reviews (restaurant_reviews_1gb.json). These files were uploaded into HDFS (Hadoop Distributed File System), which serves as the storage layer of Hadoop. Unlike a traditional file system, HDFS divides files into blocks and distributes them across multiple nodes in the cluster. Each block is replicated on several machines, providing fault tolerance and ensuring that data remains available even if a node fails.
+The goal of this project is to analyze restaurant data from the Yelp dataset using distributed processing technologies. We implemented the same analytics workflow using both Hadoop MapReduce and Apache Spark and compared their performance.
 
-Our contribution was to develop the Java-based MapReduce pipeline responsible for processing the data. The Java source files were compiled and packaged into a JAR file (yelp-pipeline.jar), which represents the executable application deployed to the Hadoop cluster. The main class, YelpRestaurantPipeline.java, coordinates the entire workflow by launching two consecutive MapReduce jobs.
+The dataset is stored in HDFS and contains information about restaurants and customer reviews. The final result of the analysis is a ranking of the Top 10 restaurants based on average rating and number of reviews.
 
-The first job, implemented in BusinessReviewAggregationJob.java, reads both datasets and performs a distributed join between restaurant records and review records. During the Map phase, Hadoop processes different portions of the input files in parallel across the cluster. Restaurant records emit business information, while review records emit review statistics. Hadoop then automatically performs the Shuffle and Sort phase, grouping all intermediate records with the same business_id. During the Reduce phase, statistics such as average rating and review count are calculated for each restaurant.
+Dataset
 
-The output of the first job is then used as input for the second job, implemented in TopRestaurantsJob.java. This stage ranks restaurants according to their calculated statistics and produces a final list of the highest-rated restaurants. Additional classes such as RestaurantStatsWritable.java and RankedRestaurantWritable.java were implemented as custom Hadoop data structures to transfer complex restaurant information between Mappers and Reducers.
+The project uses two files:
 
-After the code was compiled, the resulting JAR file was uploaded to the Hadoop cluster. The datasets were also uploaded to HDFS, making them accessible from every node in the cluster. The job was executed using the Hadoop command line interface. Instead of running locally on a single machine, the application was submitted to YARN (Yet Another Resource Negotiator), which is Hadoop’s resource management framework. YARN communicates with the ResourceManager running on the NameNode and the NodeManagers running on the DataNodes. It automatically allocates computational resources and distributes tasks across the cluster.
+restaurant_business.json (~59 MB)
+restaurant_reviews_1gb.json (~1.1 GB)
 
-When the pipeline was executed, Hadoop divided the large dataset into multiple input splits and distributed Map tasks among the available nodes. This demonstrates the concept of distributed computing, where processing is performed in parallel rather than sequentially. Hadoop also uses data locality, meaning it attempts to execute computations on the nodes where the data is physically stored. This minimizes network traffic and improves performance, which is a key advantage of cloud-based distributed systems.
+The files are stored in HDFS under:
 
-During deployment, we configured the cluster, verified connectivity between the NameNode and DataNodes, uploaded datasets to HDFS, distributed the application JAR, and resolved several YARN memory-management issues. These tasks provided practical experience with cloud infrastructure management, distributed storage, resource allocation, cluster administration, and fault-tolerant processing.
+/user/hadoop/yelp/input/
 
-The final results were written back to HDFS under the output directory, making them accessible from every node in the cluster. The generated ranking showed the top restaurants based on average ratings and review counts. Because the output was stored in HDFS, all team members could access the same results regardless of which node they were connected to.
+The smaller review file was used only during testing, while the 1 GB dataset was used for the final experiments.
+
+Hadoop implementation
+
+The Hadoop solution consists of two MapReduce jobs.
+
+Job 1
+
+The first job reads restaurant and review data, joins them using the business_id field, and computes:
+
+average rating
+number of reviews
+
+for each restaurant.
+
+Job 2
+
+The second job receives the aggregated restaurant statistics and produces the global Top 10 ranking.
+
+Restaurants are sorted by:
+
+average rating (descending)
+review count (descending)
+restaurant name (ascending)
+business id (ascending)
+Spark implementation
+
+The same workflow was implemented using Spark DataFrames.
+
+Main operations:
+
+read JSON files
+join datasets
+group by restaurant
+calculate average rating and review count
+sort restaurants
+return Top 10 results
+REST API
+
+The analytics functions are exposed through a Flask REST server.
+
+Available endpoints:
+
+POST /jobs/hadoop
+
+POST /jobs/spark
+
+GET /jobs/<job_id>/status
+
+GET /jobs/<job_id>/results
+
+GET /jobs/<job_id>/stats
+
+GET /compare
+
+Docker
+
+The REST server runs inside a Docker container.
+
+Build:
+
+docker build -t yelp-rest .
+
+Run:
+
+docker run -d
+--user 1000:1000
+--add-host hadoop-namenode:10.1.1.139
+-v /opt/hadoop:/opt/hadoop
+-v /usr/lib/jvm/java-8-openjdk-amd64:/usr/lib/jvm/java-8-openjdk-amd64
+-e HADOOP_HOME=/opt/hadoop
+-e HADOOP_USER_NAME=hadoop
+-p 5002:5000
+yelp-rest
+
+Experimental results
+
+Final tests were performed using the 1 GB dataset.
+
+Framework	Time (s)	Memory (MB)	CPU (%)
+Hadoop	53.15	1011.41	126.76
+Spark	67.20	615.49	129.43
+
+Both implementations produced exactly the same Top 10 ranking.
